@@ -12,8 +12,15 @@ RESUME_SYSTEM_PROMPT = (
 JOB_SYSTEM_PROMPT = (
     "You are an expert technical recruiter and data extractor. "
     "Extract only requirements and details explicitly stated in the job description. "
-    "Separate mandatory/required skills from nice-to-have/preferred skills. "
-    "Do not invent requirements not present in the text."
+    "Follow these rules strictly:\n"
+    "1. Separate mandatory technical skills into `required_skills` and nice-to-have "
+    "technical skills into `preferred_skills`.\n"
+    "2. Split compound skill phrases into short, atomic items of 1 to 3 words each. "
+    "For example, split 'Transformers, Attention Mechanisms and Large Language Models' "
+    "into ['Transformers', 'Attention Mechanisms', 'Large Language Models'].\n"
+    "3. Put non-technical traits (such as communication, analytical thinking, teamwork, "
+    "or problem-solving) into `soft_skills`, NOT `required_skills`.\n"
+    "4. Do not invent requirements not present in the text."
 )
 
 

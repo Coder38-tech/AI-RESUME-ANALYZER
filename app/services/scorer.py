@@ -3,12 +3,40 @@ from app.schemas.job import ParsedJob
 from app.schemas.resume import ParsedResume
 from app.services.embeddings import EmbeddingService
 
-MATCH_THRESHOLD = 0.72
+MATCH_THRESHOLD = 0.70
 PARTIAL_THRESHOLD = 0.48
 
 REQUIRED_WEIGHT = 0.55
 PREFERRED_WEIGHT = 0.15
 EXPERIENCE_WEIGHT = 0.30
+
+SKILL_ALIASES = {
+    "llm": "large language models",
+    "llms": "large language models",
+    "nlp": "natural language processing",
+    "ml": "machine learning",
+    "dl": "deep learning",
+    "ai": "artificial intelligence",
+    "dsa": "data structures and algorithms",
+    "rag": "retrieval augmented generation",
+    "agentic workflows": "ai agents",
+}
+
+
+def normalize_skill(skill: str) -> str:
+    cleaned = skill.strip().lower()
+    return SKILL_ALIASES.get(cleaned, cleaned)
+
+
+def deduplicate_skills(skills: list[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for skill in skills:
+        norm = normalize_skill(skill)
+        if norm and norm not in seen:
+            seen.add(norm)
+            result.append(skill.strip())
+    return result
 
 
 class CompatibilityScorer:
@@ -16,12 +44,12 @@ class CompatibilityScorer:
         self.embedder = embedder
 
     def _collect_resume_skills(self, resume: ParsedResume) -> list[str]:
-        skills = set(s.strip() for s in resume.skills if s.strip())
+        skills = [s.strip() for s in resume.skills if s.strip()]
         for project in resume.projects:
             for tech in project.tech_stack:
                 if tech.strip():
-                    skills.add(tech.strip())
-        return sorted(skills)
+                    skills.append(tech.strip())
+        return deduplicate_skills(skills)
 
     def _build_resume_experience_text(self, resume: ParsedResume) -> str:
         parts: list[str] = []
@@ -36,6 +64,7 @@ class CompatibilityScorer:
     def _score_skill_list(
         self, target_skills: list[str], resume_skills: list[str]
     ) -> tuple[float, list[SkillMatchItem]]:
+        target_skills = deduplicate_skills(target_skills)
         if not target_skills:
             return 1.0, []
         if not resume_skills:
@@ -44,24 +73,37 @@ class CompatibilityScorer:
             ]
             return 0.0, items
 
-        matrix = self.embedder.similarity_matrix(target_skills, resume_skills)
+        norm_targets = [normalize_skill(s) for s in target_skills]
+        norm_resume = [normalize_skill(s) for s in resume_skills]
+        resume_norm_map = {n: orig for n, orig in zip(norm_resume, resume_skills)}
+
+        matrix = self.embedder.similarity_matrix(norm_targets, norm_resume)
         items: list[SkillMatchItem] = []
         total_credit = 0.0
 
         for idx, target in enumerate(target_skills):
-            row = matrix[idx]
-            best_col = int(row.argmax())
-            best_sim = float(row[best_col])
-            best_match = resume_skills[best_col]
+            norm_t = norm_targets[idx]
 
-            if best_sim >= MATCH_THRESHOLD:
+            # Exact normalized match check first (handles acronyms like LLMs <-> Large Language Models)
+            if norm_t in resume_norm_map:
+                best_match = resume_norm_map[norm_t]
+                best_sim = 1.0
                 status = "matched"
                 total_credit += 1.0
-            elif best_sim >= PARTIAL_THRESHOLD:
-                status = "partial"
-                total_credit += 0.5
             else:
-                status = "missing"
+                row = matrix[idx]
+                best_col = int(row.argmax())
+                best_sim = float(row[best_col])
+                best_match = resume_skills[best_col]
+
+                if best_sim >= MATCH_THRESHOLD:
+                    status = "matched"
+                    total_credit += 1.0
+                elif best_sim >= PARTIAL_THRESHOLD:
+                    status = "partial"
+                    total_credit += 0.5
+                else:
+                    status = "missing"
 
             items.append(
                 SkillMatchItem(
@@ -80,7 +122,7 @@ class CompatibilityScorer:
         req_ratio, req_items = self._score_skill_list(
             job.required_skills, resume_skills
         )
-        pref_ratio, _ = self._score_skill_list(
+        pref_ratio, pref_items = self._score_skill_list(
             job.preferred_skills, resume_skills
         )
 
@@ -96,9 +138,10 @@ class CompatibilityScorer:
             + EXPERIENCE_WEIGHT * exp_sim
         ) * 100.0
 
-        matched = [i for i in req_items if i.status == "matched"]
-        partial = [i for i in req_items if i.status == "partial"]
-        missing = [i for i in req_items if i.status == "missing"]
+        all_items = req_items + pref_items
+        matched = [i for i in all_items if i.status == "matched"]
+        partial = [i for i in all_items if i.status == "partial"]
+        missing = [i for i in all_items if i.status == "missing"]
 
         return ScoreBreakdown(
             overall_score=round(overall, 1),
