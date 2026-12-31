@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     max_pdf_size_mb: int = 5
     min_extracted_chars: int = 50
     embedding_model: str = "all-MiniLM-L6-v2"
+    qdrant_path: str = "qdrant_data"
+    qdrant_collection: str = "resume_evidence"
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
