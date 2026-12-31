@@ -63,6 +63,7 @@ def build_analysis_graph(
             resume=state["parsed_resume"],
             job=state["parsed_job"],
             scores=state["score_breakdown"],
+            evidence=state.get("evidence", {}),
         )
         return {"feedback": feedback}
 
