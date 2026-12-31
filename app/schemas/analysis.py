@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-
+from typing import Any
 from app.schemas.job import ParsedJob
 from app.schemas.resume import ParsedResume
 
@@ -34,3 +34,10 @@ class AnalysisResponse(BaseModel):
     parsed_job: ParsedJob
     score_breakdown: ScoreBreakdown
     feedback: FeedbackReport
+
+class AnalysisResponse(BaseModel):
+    parsed_resume: ParsedResume
+    parsed_job: ParsedJob
+    score_breakdown: ScoreBreakdown
+    feedback: FeedbackReport
+    evidence: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
